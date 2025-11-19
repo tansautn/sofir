@@ -1,0 +1,302 @@
+name: Build and Release
+
+on:
+  push:
+    branches: [ master ]
+  release:
+    types: [ published ]
+
+permissions:
+  contents: write
+  actions: write
+
+env:
+  PROJECT_NAME: sofir
+
+jobs:
+  prepare:
+    name: Prepare metadata and docs
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      is_release: ${{ steps.meta.outputs.is_release }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - id: meta
+        name: Derive version
+        shell: bash
+        run: |
+          if [[ "${{ github.event_name }}" == "release" ]]; then
+            ver="${{ github.event.release.tag_name }}"
+            is_release=true
+          else
+            short=$(git rev-parse --short HEAD)
+            ver="dev-${short}"
+            is_release=false
+          fi
+          echo "version=${ver}" >> $GITHUB_OUTPUT
+          echo "is_release=${is_release}" >> $GITHUB_OUTPUT
+
+      - name: Configure git author
+        run: |
+          git config user.email "action@github.com"
+          git config user.name "GitHub Action"
+
+      - name: Update CHANGELOG.md
+        shell: bash
+        run: |
+          set -e
+          ver='${{ steps.meta.outputs.version }}'
+          is_release='${{ steps.meta.outputs.is_release }}'
+          today=$(date +%Y-%m-%d)
+          
+          # Get last release tag (exclude dev- tags to get actual releases only)
+          last_release_tag=$(git tag --list --sort=-version:refname | grep -v "^dev-" | head -n1 || true)
+          
+          # Get commits since last release (newest first)
+          if [[ -z "$last_release_tag" ]]; then
+            git_log=$(git log --pretty=format:'- %s (%h)')
+          else
+            git_log=$(git log "${last_release_tag}..HEAD" --pretty=format:'- %s (%h)')
+          fi
+          
+          # Default message if no changes
+          if [[ -z "$git_log" ]]; then
+            git_log="- No notable changes"
+          fi
+          
+          # Create CHANGELOG.md if it doesn't exist
+          if [[ ! -f CHANGELOG.md ]]; then
+            echo "# Changelog" > CHANGELOG.md
+            echo "" >> CHANGELOG.md
+          fi
+          
+          tmp=$(mktemp)
+          
+          if [[ "$is_release" == "true" ]]; then
+            # RELEASE BUILD: Add release section, remove dev section
+            # Remove dev section if exists, keep everything else
+            sed '/<!-- DEV_CHANGELOG_START -->/,/<!-- DEV_CHANGELOG_END -->/d' CHANGELOG.md > "$tmp"
+            
+            # Add new release section at top (after "# Changelog")
+            tmp2=$(mktemp)
+            awk -v header="## [${ver}] - ${today}" -v changelog="$git_log" '
+              NR==1 { print; next }
+              NR==2 && /^$/ { print; print header; print ""; print changelog; print ""; next }
+              NR==2 { print header; print ""; print changelog; print ""; print; next }
+              { print }
+            ' "$tmp" > "$tmp2"
+            mv "$tmp2" CHANGELOG.md
+          else
+            # DEV BUILD: Replace dev section (keep only 1 dev entry)
+            # Remove existing dev section
+            sed '/<!-- DEV_CHANGELOG_START -->/,/<!-- DEV_CHANGELOG_END -->/d' CHANGELOG.md > "$tmp"
+            
+            # Add new dev section at top (after "# Changelog")
+            tmp2=$(mktemp)
+            awk -v ver="$ver" -v date="$today" -v changelog="$git_log" '
+              NR==1 { print; next }
+              NR==2 && /^$/ { 
+                print
+                print "<!-- DEV_CHANGELOG_START -->"
+                print "## [" ver "] - " date
+                print ""
+                print changelog
+                print ""
+                print "<!-- DEV_CHANGELOG_END -->"
+                print ""
+                next
+              }
+              NR==2 {
+                print "<!-- DEV_CHANGELOG_START -->"
+                print "## [" ver "] - " date
+                print ""
+                print changelog
+                print ""
+                print "<!-- DEV_CHANGELOG_END -->"
+                print ""
+                print
+                next
+              }
+              { print }
+            ' "$tmp" > "$tmp2"
+            mv "$tmp2" CHANGELOG.md
+          fi
+          
+          rm -f "$tmp"
+          
+          git add CHANGELOG.md
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(changelog): update for ${ver} [skip ci]"
+            git push || true
+          fi
+
+      - name: Update README.md (release only)
+        if: ${{ steps.meta.outputs.is_release == 'true' }}
+        shell: bash
+        run: |
+          set -e
+          ver='${{ steps.meta.outputs.version }}'
+          today=$(date +%Y-%m-%d)
+          # Ensure a Versions table exists
+          if ! grep -q "^| Version | Date | Notes |$" README.md 2>/dev/null; then
+            {
+              echo "\n## Versions"; echo ""; echo "| Version | Date | Notes |"; echo "|---|---|---|"
+            } >> README.md
+          fi
+          tmp=$(mktemp)
+          # Insert latest at top of table, keep max 8 entries
+          awk -v ver="$ver" -v date="$today" '
+            BEGIN{printed=0}
+            {
+              print $0
+              if ($0 ~ /^\| Version \| Date \| Notes \|$/ && printed==0) {
+                getline
+                print $0
+                print "| " ver " | " date " | - |"
+                count=0
+                while (getline) {
+                  if ($0 ~ /^\|/){
+                    count++
+                    if (count<=8) print $0
+                  } else { print $0 }
+                }
+                printed=1
+                exit
+              }
+            }
+          ' README.md > "$tmp"
+          mv "$tmp" README.md
+          git add README.md
+          if ! git diff --cached --quiet; then
+            git commit -m "docs(readme): update version table for ${ver} [skip ci]"
+            git push || true
+          fi
+
+  build-dev:
+    name: Build (dev) and upload artifacts
+    needs: prepare
+    if: ${{ needs.prepare.outputs.is_release != 'true' }}
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v3
+        with:
+          version: latest
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18
+          cache: 'pnpm'
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build (Tauri debug)
+        run: pnpm run tauri:build:debug
+
+      - name: Collect bundle outputs
+        id: collect
+        shell: bash
+        run: |
+          echo "bundle_path=src-tauri/target/*/bundle" >> $GITHUB_OUTPUT
+
+      - name: Upload installer artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.PROJECT_NAME }}-${{ needs.prepare.outputs.version }}-installer
+          path: |
+            ${{ steps.collect.outputs.bundle_path }}/nsis/*.exe
+            ${{ steps.collect.outputs.bundle_path }}/msi/*.msi
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Upload portable artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.PROJECT_NAME }}-${{ needs.prepare.outputs.version }}-portable
+          path: |
+            ${{ steps.collect.outputs.bundle_path }}/zip/*.zip
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Keep only latest 3 dev artifacts
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const prefix = `${process.env.PROJECT_NAME}-dev-`;
+            const { data } = await github.rest.actions.listArtifactsForRepo({ owner: context.repo.owner, repo: context.repo.repo, per_page: 100 });
+            const devArtifacts = data.artifacts.filter(a => a.name.startsWith(prefix)).sort((a,b)=> new Date(b.created_at)-new Date(a.created_at));
+            if (devArtifacts.length <= 3) return;
+            const toDelete = devArtifacts.slice(3);
+            for (const art of toDelete) {
+              try {
+                await github.rest.actions.deleteArtifact({ owner: context.repo.owner, repo: context.repo.repo, artifact_id: art.id });
+                core.info(`Deleted old artifact ${art.name}`);
+              } catch (e) {
+                core.warning(`Failed to delete ${art.name}: ${e.message}`);
+              }
+            }
+
+  build-release:
+    name: Build (release) and upload to Release
+    needs: prepare
+    if: ${{ needs.prepare.outputs.is_release == 'true' }}
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v3
+        with:
+          version: latest
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18
+          cache: 'pnpm'
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build and upload release assets (Tauri Action)
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          releaseId: ${{ github.event.release.id }}
+          packageManager: pnpm
+
+      - name: Delete workflow run artifacts (if any)
+        if: always()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const runId = context.runId;
+            const { data } = await github.rest.actions.listWorkflowRunArtifacts({ owner: context.repo.owner, repo: context.repo.repo, run_id: runId });
+            for (const art of data.artifacts) {
+              try {
+                await github.rest.actions.deleteArtifact({ owner: context.repo.owner, repo: context.repo.repo, artifact_id: art.id });
+                core.info(`Deleted artifact ${art.name}`);
+              } catch (e) {
+                core.warning(`Failed to delete ${art.name}: ${e.message}`);
+              }
+            }

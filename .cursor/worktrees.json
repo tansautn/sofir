@@ -1,0 +1,6 @@
+{
+  "setup-worktree": [
+    "conda activate mylink_gmeoy",
+    "conda activate gmeoy"
+  ]
+}

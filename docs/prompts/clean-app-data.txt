@@ -1,0 +1,14 @@
+Hiện tại. Đang có vấn đề khi lưu setting. 
+
+Tôi đã nghĩ là do app data trong khi dev, tôi đã xoá toàn bộ thư mục trong `%APPDATA%`. Kết quả là đúng như tôi nghĩ.
+
+Nhưng việc này cũng đặt ra 1 vấn đề: người sử dụng thực tế có thể sẽ gặp vấn đề tương tự, và nếu họ không thể tự xử lý. App của chúng ta sẽ chẳng bao giờ chạy được nữa.
+
+Vì vậy. Ở setting dialog:
+
+- Bên cạnh reset default settings. Cần có thêm "Clean App Data" button. 
++ Button này sẽ cần ít nhất 2 confirm để có thể thực hiện.
++ Thao tác của button là xoá toàn bộ `APPDATA` và restart.
++ Hãy chú ý rằng APPDATA path cần được lấy từ việc gọi 1 method. Tôi đã có kế hoạch cho việc phát triển bản portable. Khi đó data sẽ được ghi/load từ cùng thư mục với application
+
+- Nhân tiện: Cập nhật lại giao diện, thay thế các nơi sử dụng emoji làm biểu tượng bằng SVG có ý nghĩa tương tự.

@@ -1,0 +1,7 @@
+{
+  "name": "Sofir",
+  "description": "An application that uses the Gemini API to provide real-time transcription of audio captured from the user's microphone. The transcribed text appears instantly, creating a seamless speech-to-text experience.",
+  "requestFramePermissions": [
+    "microphone"
+  ]
+}

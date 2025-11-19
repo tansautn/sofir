@@ -1,0 +1,17 @@
+On Message: Tôi muốn text box giờ tạm thời chia làm 2 phần.
+
+head chứa text vừa được trả về bởi backend.
+
+body: textarea chứa content từ khi bắt đầu nhấn start cho tới khi kết thúc. Là các text được backend trả về, append vào cuối. Thêm dấu cách trước khi append. Tôi gọi text trong body này là resultLine
+
+bottom: Chứa 2 phần:
+
+bottom 1: nút Copy, Quick Correct transcript, Correct using AI, Discard
++ Discard: bỏ nội dung / không lưu vào LS - localStorage
++ Copy: Copy content trong đó vào Clipboard
++ QCT: correct lại kết quả, loại bỏ các từ chứa 1 ký tự (run local không cần gọi backend)
++ Correct: gọi backend correct lại cho đúng
+List các resultLine (lưu vào localStorage để persit). Cuối mỗi line có nút Copy/ Delete/ Edit. Edit thì chỉ khi không recording: chúng ta chỉ ném content vào textarea thôi. Thay label của Discard thành Delete, còn các nút khác vẫn bt như mô tả bên trên
+
+ví dụ: on message: từ backend trả ra một. Text box phải hiện một.
+Tiếp tục on message backend trả chiều. Textbox phải hiện một chiều.

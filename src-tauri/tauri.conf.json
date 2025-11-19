@@ -1,0 +1,118 @@
+{
+  "build": {
+    "frontendDist": "../dist",
+    "devUrl": "https://localhost:3000",
+    "beforeDevCommand": "pnpm run vite:dev",
+    "beforeBuildCommand": "pnpm run vite:build"
+  },
+  "bundle": {
+    "active": true,
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "certificateThumbprint": null,
+      "digestAlgorithm": "sha256",
+      "timestampUrl": "",
+      "wix": {
+        "language": "en-US"
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": [
+          "English"
+        ],
+        "displayLanguageSelector": false
+      }
+    },
+    "targets": "all",
+    "resources": [],
+    "copyright": "",
+    "category": "Productivity",
+    "shortDescription": "Real-time audio transcription",
+    "longDescription": "SOFIR is a real-time audio transcription application powered by Google Gemini API. It provides instant speech-to-text conversion with visual waveform display.",
+    "macOS": {
+      "frameworks": [],
+      "minimumSystemVersion": "10.13",
+      "exceptionDomain": "",
+      "signingIdentity": null,
+      "entitlements": null
+    },
+    "linux": {
+      "deb": {
+        "depends": []
+      }
+    }
+  },
+  "productName": "sofir",
+  "mainBinaryName": "sofir",
+  "version": "0.1.0",
+  "identifier": "com.tansautn.sofir",
+  "plugins": {},
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "title": "S O F I R — Zuko®",
+        "width": 1280,
+        "height": 800,
+        "minWidth": 96,
+        "minHeight": 64,
+        "resizable": true,
+        "fullscreen": false,
+        "center": true,
+        "decorations": true,
+        "alwaysOnTop": false,
+        "skipTaskbar": false,
+        "focus": true,
+        "transparent": true
+      }
+    ],
+    "security": {
+      "csp": null,
+      "capabilities": [
+        {
+          "identifier": "main-capability",
+          "windows": ["main"],
+          "permissions": [
+            "core:default",
+            "core:window:default",
+            "core:window:allow-show",
+            "core:window:allow-hide",
+            "core:window:allow-set-focus",
+            "core:window:allow-is-visible",
+            "core:tray:default",
+            "core:tray:allow-set-tooltip",
+            "core:event:default",
+            "core:path:default",
+            "dialog:default",
+            "dialog:allow-save",
+            "dialog:allow-open",
+            "fs:allow-read-text-file",
+            "fs:allow-write-file",
+            "fs:allow-create",
+            "fs:allow-exists",
+            "fs:scope-appdata",
+            "opener:allow-open-url",
+            "notification:default",
+            "notification:allow-show",
+            "global-shortcut:default",
+            "global-shortcut:allow-register",
+            "global-shortcut:allow-unregister",
+            "global-shortcut:allow-is-registered"
+          ]
+        }
+      ]
+     },
+    "trayIcon": {
+      "id": "main-tray",
+      "iconPath": "icons/icon.png",
+      "tooltip": "SOFIR - Idle",
+      "menuOnLeftClick": false
+    }
+  }
+}
